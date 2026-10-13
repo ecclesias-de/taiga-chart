@@ -13,6 +13,7 @@ backend:
     image:
       repository: taigaio/taiga-back
       imagePullPolicy: IfNotPresent
+      tag: 6.10.2
     replicas: 4
     resources:
       requests:
@@ -77,7 +78,7 @@ gateway:
   deployment:
     image:
       repository: nginxinc/nginx-unprivileged
-      tag: 1.31.2-trixie
+      tag: 1.31.6-trixie
       imagePullPolicy: IfNotPresent
     replicas: 2
     resources:
