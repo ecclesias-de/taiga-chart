@@ -62,9 +62,9 @@ front:
 protected:
   deployment:
     image:
-      repository: taigaio/taiga-protected
+      repository: registry.rz1.metaways.net/devops/taiga-protected
       imagePullPolicy: IfNotPresent
-      tag: 6.10.1
+      tag: 6.10.1-mw1
     replicas: 2
     resources:
     resources:
