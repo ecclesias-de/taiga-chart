@@ -42,6 +42,11 @@ spec:
 
               echo Executing pending migrations
               python manage.py migrate
+              {{- if and .Values.taigaAuth.enabled .Values.taigaAuth.checkOnMigrate }}
+
+              echo taiga-auth: system checks
+              python manage.py check --tag security --fail-level ERROR
+              {{- end }}
           {{- end }}
 
           {{- if .Values.backend.hooks.migrate.resources }}
@@ -51,9 +56,11 @@ spec:
           envFrom:
             - secretRef:
                 name: {{ template "secret" . }}
+            {{- include "taigaAuth.envFrom.back" . | nindent 12 }}
 
           env:
             {{ include "postgresql.env" . | nindent 12 }}
+            {{- include "taigaAuth.env.back" . | nindent 12 }}
 
           securityContext:
             allowPrivilegeEscalation: false

@@ -174,3 +174,33 @@ debug:
     gateway:
       enabled: false
       command: [tail, -f, /dev/null]
+
+# taiga-auth plugins (https://github.com/ecclesias-de/taiga-auth): login via OIDC IdPs (e.g. tine),
+# local logins with TOTP, agent tokens. Needs the taiga-auth images:
+#   backend.deployment.image.repository: ghcr.io/ecclesias-de/taiga-auth-back
+#   front.deployment.image.repository:   ghcr.io/ecclesias-de/taiga-auth-front
+# enabled: false with the taiga-auth images = Taiga's own login (rollback).
+taigaAuth:
+  enabled: false
+  # any subset of mfa, oidcmulti, agenttokens (backend and front)
+  plugins: mfa,oidcmulti,agenttokens
+  # pod CIDR of the gateway: only from there X-Forwarded-For is evaluated (client IP for lockout,
+  # breakglass, admin, audit). REQUIRED if enabled
+  trustedProxies:
+  # breakglass logins (local accounts with mode breakglass) only from these networks (comma separated)
+  breakglassNetworks:
+  # /admin/ only from these networks (empty = breakglassNetworks; nothing = 404 for everyone)
+  adminNetworks:
+  accessMinutes: 15
+  refreshHours: 12
+  agentTokenMaxDays: 90
+  # run "manage.py check --tag security" in the migrate job (fails the upgrade on authcore.E001:
+  # a new token path in Taiga that the plugins do not cover)
+  checkOnMigrate: true
+  # Secret with TAIGA_AUTH_ENC_KEY (Fernet key(s), comma separated, first = current) and the IdP
+  # client secrets referenced by client_secret_env (e.g. TINE_RP_SECRET).
+  # Only for backend, async and the migrate job.
+  existingSecret:
+  secrets: {}
+  #  TAIGA_AUTH_ENC_KEY: #REQUIRED (python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())")
+  #  TINE_RP_SECRET:

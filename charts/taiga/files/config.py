@@ -217,3 +217,12 @@ try:
 except ValueError:
     pass
 
+
+
+#########################################
+## TAIGA-AUTH (https://github.com/ecclesias-de/taiga-auth)
+#########################################
+# Only with the taiga-auth images. TAIGA_AUTH_ENABLED=False keeps Taiga unchanged (rollback).
+if os.getenv('TAIGA_AUTH_ENABLED', 'False').lower() == 'true':
+    from taiga_contrib_authcore.settings_append import apply as _taiga_auth_apply
+    _taiga_auth_apply(globals())
