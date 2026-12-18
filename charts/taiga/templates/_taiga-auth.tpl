@@ -12,6 +12,18 @@ Needs the taiga-auth images for backend and front (values taigaAuth, backend/fro
 {{- end -}}
 
 {{/*
+Secret data (also used by the migrate hook secret)
+*/}}
+{{- define "taigaAuth.secretData" -}}
+TAIGA_AUTH_ENC_KEY: {{ required "taigaAuth.secrets.TAIGA_AUTH_ENC_KEY is required" .Values.taigaAuth.secrets.TAIGA_AUTH_ENC_KEY | quote }}
+{{- range $key, $value := .Values.taigaAuth.secrets }}
+{{- if ne $key "TAIGA_AUTH_ENC_KEY" }}
+{{ $key }}: {{ $value | quote }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
 Switches for the front: which front plugins are active
 env: {{- include "taigaAuth.env.front" . | nindent 10 }}
 */}}
@@ -52,5 +64,20 @@ envFrom: {{- include "taigaAuth.envFrom.back" . | nindent 10 }}
 {{- if .Values.taigaAuth.enabled }}
 - secretRef:
     name: {{ include "taigaAuth.secret" . }}
+{{- end }}
+{{- end -}}
+
+{{/*
+The migrate job runs as pre-upgrade hook, before the regular secret is created/updated:
+it uses its own hook secret (templates/backend/hooks/migrate-config.yaml)
+*/}}
+{{- define "taigaAuth.envFrom.migrate" -}}
+{{- if .Values.taigaAuth.enabled }}
+- secretRef:
+    {{- if .Values.taigaAuth.existingSecret }}
+    name: {{ .Values.taigaAuth.existingSecret }}
+    {{- else }}
+    name: {{ include "taigaAuth.secret" . }}-migrate
+    {{- end }}
 {{- end }}
 {{- end -}}

@@ -1,0 +1,36 @@
+{{- if .Values.backend.hooks.migrate.enabled -}}
+{{/*
+The migrate job is a pre-upgrade hook: it runs before Helm creates/updates the regular
+resources. Its config.py and the taiga-auth secret are therefore hook resources as well
+(created before the job, replaced on every upgrade).
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ template "backend.basename" . }}-migrate
+  namespace: {{ .Release.Namespace | quote }}
+  labels: {{- include "backend.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install,pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-weight": "-5"
+data:
+  config.py: |
+    {{- .Files.Get "files/config.py" | nindent 4 }}
+{{- if and .Values.taigaAuth.enabled (not .Values.taigaAuth.existingSecret) }}
+---
+apiVersion: v1
+kind: Secret
+type: Opaque
+metadata:
+  name: {{ include "taigaAuth.secret" . }}-migrate
+  namespace: {{ .Release.Namespace | quote }}
+  labels: {{- include "labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install,pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-weight": "-5"
+stringData:
+  {{- include "taigaAuth.secretData" . | nindent 2 }}
+{{- end }}
+{{- end -}}
