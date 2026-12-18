@@ -62,9 +62,11 @@ spec:
         envFrom:
           - secretRef:
               name: {{ template "secret" . }}
+          {{- include "taigaAuth.envFrom.back" . | nindent 10 }}
 
         env:
           {{ include "postgresql.env" . | nindent 10 }}
+          {{- include "taigaAuth.env.back" . | nindent 10 }}
 
         securityContext:
           allowPrivilegeEscalation: false

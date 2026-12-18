@@ -58,6 +58,7 @@ spec:
           value: "$(TAIGA_SITES_SCHEME)://$(TAIGA_SITES_DOMAIN)"
         - name: TAIGA_WEBSOCKETS_URL
           value: "$(WEBSOCKETS_SCHEME)://$(TAIGA_SITES_DOMAIN)"
+        {{- include "taigaAuth.env.front" . | nindent 8 }}
 
         securityContext: {}
         
