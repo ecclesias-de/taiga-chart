@@ -14,6 +14,9 @@ spec:
   template:
     metadata:
       name: {{ template "backend.basename" . }}-migrate
+      labels:
+        {{- include "matchLabels" . | nindent 8 }}
+        app.kubernetes.io/component: backend-migrate
       {{- with .Values.jobAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
@@ -56,7 +59,7 @@ spec:
           envFrom:
             - secretRef:
                 name: {{ template "secret" . }}
-            {{- include "taigaAuth.envFrom.back" . | nindent 12 }}
+            {{- include "taigaAuth.envFrom.migrate" . | nindent 12 }}
 
           env:
             {{ include "postgresql.env" . | nindent 12 }}
@@ -82,5 +85,6 @@ spec:
             claimName: {{ template "pvc" . }}
         - name: config
           configMap:
-            name: {{ template "backend.basename" . }}
+            # hook configmap: the regular one is updated only after the pre-upgrade hook
+            name: {{ template "backend.basename" . }}-migrate
 {{- end -}}
