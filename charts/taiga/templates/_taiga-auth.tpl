@@ -51,8 +51,37 @@ env: {{- include "taigaAuth.env.back" . | nindent 10 }}
   value: {{ .Values.taigaAuth.accessMinutes | quote }}
 - name: TAIGA_AUTH_REFRESH_HOURS
   value: {{ .Values.taigaAuth.refreshHours | quote }}
+- name: TAIGA_AUTH_TOKEN_MAX_DAYS
+  value: {{ .Values.taigaAuth.tokenMaxDays | default .Values.taigaAuth.agentTokenMaxDays | default 90 | quote }}
+- name: TAIGA_AUTH_TOKEN_NETWORKS
+  value: {{ .Values.taigaAuth.tokenNetworks | default "" | quote }}
+{{- with .Values.taigaAuth.agents }}
+- name: TAIGA_AUTH_AGENTS
+  value: {{ ternary "True" "False" (.enabled | default false) | quote }}
+{{- if .enabled }}
+- name: TAIGA_AUTH_AGENT_NETWORKS
+  value: {{ required "taigaAuth.agents.networks is required with agents (network of the agent gateway)" .networks | quote }}
+{{- end }}
 - name: TAIGA_AUTH_AGENT_TOKEN_MAX_DAYS
-  value: {{ .Values.taigaAuth.agentTokenMaxDays | quote }}
+  value: {{ .tokenMaxDays | default 30 | quote }}
+- name: TAIGA_AUTH_AGENT_STATIC_TOKENS
+  value: {{ ternary "True" "False" (ne (toString .staticTokens) "false") | quote }}
+- name: TAIGA_AUTH_AGENT_MAX_TWINS
+  value: {{ .maxTwins | default 5 | quote }}
+- name: TAIGA_AUTH_AGENT_MAIL
+  value: {{ .mail | default "off" | quote }}
+{{- end }}
+{{- with .Values.taigaAuth.exchange }}
+{{- if .idps }}
+- name: TAIGA_AUTH_EXCHANGE_IDPS
+  value: {{ .idps | quote }}
+- name: TAIGA_AUTH_EXCHANGE_AUDIENCE
+  value: {{ required "taigaAuth.exchange.audience is required with exchange.idps" .audience | quote }}
+{{- end }}
+{{- end }}
+{{- with .Values.taigaAuth.extraEnv }}
+{{ toYaml . }}
+{{- end }}
 {{- end }}
 {{- end -}}
 
