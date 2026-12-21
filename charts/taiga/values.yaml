@@ -193,7 +193,25 @@ taigaAuth:
   adminNetworks:
   accessMinutes: 15
   refreshHours: 12
-  agentTokenMaxDays: 90
+  # access tokens (Settings -> Access tokens): maximum validity in days; human token requests
+  # only from these networks (comma separated, empty = everywhere)
+  tokenMaxDays: 90
+  tokenNetworks:
+  # agents: accounts per person for AI agents (docs/agents.md in taiga-auth)
+  agents:
+    enabled: false
+    # network of the agent gateway: agent requests are only accepted from here. REQUIRED if enabled
+    networks:
+    tokenMaxDays: 30      # access tokens that may act as an agent
+    staticTokens: true    # false: agents only with exchanged IdP tokens (exchange below)
+    maxTwins: 5
+    mail: "off"           # off | owner | custom
+  # access tokens issued by an IdP via token exchange (RFC 8693, act claim)
+  exchange:
+    idps:                 # IdP slugs, comma separated
+    audience:             # required aud, e.g. https://taiga.example.org
+  # further TAIGA_AUTH_* variables for backend, async and the migrate job
+  extraEnv: []
   # run "manage.py check --tag security" in the migrate job (fails the upgrade on authcore.E001:
   # a new token path in Taiga that the plugins do not cover)
   checkOnMigrate: true
