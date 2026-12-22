@@ -30,7 +30,7 @@ backend:
           cpu: 1
         limits:
           memory: 1Gi
-    
+
 events:
   deployment:
     image:
@@ -222,3 +222,26 @@ taigaAuth:
   secrets: {}
   #  TAIGA_AUTH_ENC_KEY: #REQUIRED (python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())")
   #  TINE_RP_SECRET:
+
+# NetworkPolicy of the Taiga API, backend and gateway (templates/networkpolicy.yaml): only the pods of this release, the
+# ingress controller and the central Taiga MCP (taigactl) reach them. Needed when the pod network is the agent network of
+# taiga-auth (taigaAuth.agents.networks): else every pod of the cluster could use agent tokens.
+networkPolicy:
+  enabled: false
+  ingressController:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress-nginx
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: ingress-nginx
+  # taigactl (chart of ai-tools/taiga-mcp): its pods carry app.kubernetes.io/name: taigactl
+  allowMcp: true
+  mcp:
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: taigactl
+    # empty: the namespace of Taiga
+    namespaceSelector: {}
+  # further "from" entries (NetworkPolicyPeer), e.g. a monitoring namespace
+  extraFrom: []

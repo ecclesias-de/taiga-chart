@@ -1,0 +1,49 @@
+{{- if .Values.networkPolicy.enabled }}
+{{/*
+Who may reach the Taiga API - the backend and the gateway in front of it: the pods of this release, the ingress
+controller and - for agent tokens - the central Taiga MCP (taigactl, by its label). The gateway counts too: it forwards
+to the backend with the caller in X-Forwarded-For, so a pod reaching the gateway would count as agent gateway if the pod
+network is the agent network of taiga-auth (taigaAuth.agents.networks). Requests through the ingress count with the
+client IP of X-Forwarded-For (taigaAuth.trustedProxies), not as pod network.
+*/}}
+{{- range $component := list (dict "name" "backend" "port" 8000) (dict "name" "gateway" "port" 80) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $component.name }}-{{ include "basename" $ }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component.name }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "matchLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component.name }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+        {{- with $.Values.networkPolicy.ingressController }}
+        - namespaceSelector: {{- toYaml .namespaceSelector | nindent 12 }}
+          podSelector: {{- toYaml .podSelector | nindent 12 }}
+        {{- end }}
+        {{- if $.Values.networkPolicy.allowMcp }}
+        {{- with $.Values.networkPolicy.mcp }}
+        - podSelector: {{- toYaml .podSelector | nindent 12 }}
+          {{- if .namespaceSelector }}
+          namespaceSelector: {{- toYaml .namespaceSelector | nindent 12 }}
+          {{- end }}
+        {{- end }}
+        {{- end }}
+        {{- range $.Values.networkPolicy.extraFrom }}
+        - {{- toYaml . | nindent 10 }}
+        {{- end }}
+      ports:
+        - port: {{ $component.port }}
+          protocol: TCP
+{{- end }}
+{{- end }}
