@@ -42,6 +42,13 @@ spec:
             - -c
             - |
               set -euo pipefail
+              {{- if and .Values.taigaAuth.enabled .Values.taigaAuth.checkOnMigrate }}
+
+              # before migrating: an incomplete configuration (e.g. TAIGA_AUTH_ENC_KEY, agent networks) stops the
+              # upgrade here - not after the migration, with old pods running against the new database
+              echo taiga-auth: system checks before migrating
+              python manage.py check --tag security --fail-level ERROR
+              {{- end }}
 
               echo Executing pending migrations
               python manage.py migrate

@@ -1,0 +1,2 @@
+{{- /* renders nothing: fails on invalid taiga-auth values (templates/_taiga-auth.tpl, taigaAuth.checks) */ -}}
+{{- include "taigaAuth.checks" . -}}

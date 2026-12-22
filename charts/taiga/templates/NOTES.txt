@@ -2,3 +2,18 @@ Taiga helm chart:
     URL: {{ .Values.secrets.TAIGA_SITES_SCHEME }}://{{ .Values.ingress.hostname}}
     To create a super user run: kubectl exec -it -n {{ .Release.Namespace | quote }} deployment/{{ template "backend.basename" . }} -- python manage.py createsuperuser
 
+{{- if .Values.taigaAuth.enabled }}
+
+taiga-auth: plugins {{ .Values.taigaAuth.plugins }}
+{{- if .Values.taigaAuth.existingSecret }}
+    Secret: {{ .Values.taigaAuth.existingSecret }} (must exist with TAIGA_AUTH_ENC_KEY - checked against the cluster, not by helm template / --dry-run)
+{{- end }}
+{{- if .Values.taigaAuth.agents.enabled }}
+    Agents: on, agent networks {{ .Values.taigaAuth.agents.networks }}
+    After switching agents on: kubectl exec -n {{ .Release.Namespace }} deployment/{{ template "backend.basename" . }} -- python manage.py agenttokens_sync
+{{- if not .Values.networkPolicy.enabled }}
+    WARNING: networkPolicy.enabled is false - every pod in the agent networks can use agent tokens directly.
+{{- end }}
+{{- end }}
+    Upgrades: helm upgrade --atomic --wait (helmfile: atomic: true, wait: true) - see readme.md
+{{- end }}

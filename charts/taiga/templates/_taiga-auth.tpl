@@ -110,3 +110,53 @@ it uses its own hook secret (templates/backend/hooks/migrate-config.yaml)
     {{- end }}
 {{- end }}
 {{- end -}}
+
+{{/*
+A comma separated list of networks (IPv4/IPv6 address or CIDR): fails rendering on anything else, e.g. a placeholder
+{{ include "taigaAuth.networks" (list "taigaAuth.agents.networks" .Values.taigaAuth.agents.networks) }}
+*/}}
+{{- define "taigaAuth.networks" -}}
+{{- $name := index . 0 -}}
+{{- $value := toString (index . 1 | default "") -}}
+{{- range $item := splitList "," $value }}
+{{- $net := trim $item }}
+{{- if not (regexMatch "^([0-9]{1,3}(\\.[0-9]{1,3}){3}(/[0-9]{1,2})?|[0-9a-fA-F]*:[0-9a-fA-F:.]*(/[0-9]{1,3})?)$" $net) }}
+{{- fail (printf "%s: %q is not a network (IP address or CIDR, comma separated, e.g. 10.244.0.0/16)" $name $net) }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Checks of the taiga-auth values before anything is rendered (templates/taiga-auth-checks.yaml): the migrate hook must
+not run with a configuration the deployments can't start with
+*/}}
+{{- define "taigaAuth.checks" -}}
+{{- with .Values.taigaAuth }}
+{{- if .enabled }}
+{{- include "taigaAuth.networks" (list "taigaAuth.trustedProxies" (required "taigaAuth.trustedProxies is required (pod CIDR of the gateway)" .trustedProxies)) }}
+{{- if .breakglassNetworks }}{{ include "taigaAuth.networks" (list "taigaAuth.breakglassNetworks" .breakglassNetworks) }}{{ end }}
+{{- if .adminNetworks }}{{ include "taigaAuth.networks" (list "taigaAuth.adminNetworks" .adminNetworks) }}{{ end }}
+{{- if .tokenNetworks }}{{ include "taigaAuth.networks" (list "taigaAuth.tokenNetworks" .tokenNetworks) }}{{ end }}
+{{- if .agents.enabled }}
+{{- include "taigaAuth.networks" (list "taigaAuth.agents.networks" (required "taigaAuth.agents.networks is required with agents (network of the agent gateway)" .agents.networks)) }}
+{{- end }}
+{{- if and .existingSecret .secrets }}
+{{- fail "taigaAuth: existingSecret and secrets are both set - use one of them" }}
+{{- end }}
+{{- if .existingSecret }}
+{{- /* lookup only works against a cluster (not in helm template / --dry-run): then the namespace is found */}}
+{{- if lookup "v1" "Namespace" "" $.Release.Namespace }}
+{{- $secret := lookup "v1" "Secret" $.Release.Namespace .existingSecret }}
+{{- if not $secret }}
+{{- fail (printf "taigaAuth.existingSecret: the secret %q does not exist in the namespace %q - create it first (the migrate hook would run, the pods would not start)" .existingSecret $.Release.Namespace) }}
+{{- end }}
+{{- if not (hasKey ($secret.data | default dict) "TAIGA_AUTH_ENC_KEY") }}
+{{- fail (printf "taigaAuth.existingSecret: the secret %q has no TAIGA_AUTH_ENC_KEY" .existingSecret) }}
+{{- end }}
+{{- end }}
+{{- else }}
+{{- $_ := required "taigaAuth.secrets.TAIGA_AUTH_ENC_KEY is required (or taigaAuth.existingSecret)" (.secrets | default dict).TAIGA_AUTH_ENC_KEY }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end -}}
