@@ -12,10 +12,10 @@ logins with TOTP, access tokens and agents). They need the taiga-auth images:
 ```yaml
 backend:
   deployment:
-    image: {repository: ghcr.io/ecclesias-de/taiga-auth-back, tag: sha-<commit>}   # async and migrate use it too
+    image: {repository: ghcr.io/ecclesias-de/taiga-auth-back, tag: "1.6.0"}   # async and migrate use it too
 front:
   deployment:
-    image: {repository: ghcr.io/ecclesias-de/taiga-auth-front, tag: sha-<commit>}
+    image: {repository: ghcr.io/ecclesias-de/taiga-auth-front, tag: "1.6.0"}
 ```
 
 ### Values
