@@ -42,6 +42,9 @@ upgrade back to the upstream images is needed, the plugin tables stay.
 | `taigaAuth.exchange.idps` / `audience` | `TAIGA_AUTH_EXCHANGE_IDPS` / `_AUDIENCE` | – | token exchange (RFC 8693); `audience` is required with `idps` |
 | `taigaAuth.extraEnv` | any | `[]` | further `TAIGA_AUTH_*` variables (list of `name`/`value`) |
 | `taigaAuth.checkOnMigrate` | – | `true` | `manage.py check --tag security` before and after the migration |
+| `taigaAuth.cleanup.enabled` / `schedule` | – | `true` / `17 * * * *` | CronJob `manage.py authcore_cleanup`, see [below](#housekeeping) |
+| `taigaAuth.cleanup.auditDays` | – | `0` | delete audit events older than this many days; `0` keeps them |
+| `taigaAuth.cleanup.resources` | – | 50m CPU, 300 Mi | |
 | `taigaAuth.existingSecret` **or** `taigaAuth.secrets` | `TAIGA_AUTH_ENC_KEY`, IdP client secrets | – **required** | never both |
 
 The IdPs are not values: they live in the database (Django admin → *Identity providers*, or `manage.py authcore_seed`,
@@ -52,7 +55,7 @@ go into the taiga-auth secret, under the name the IdP references in `client_secr
 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Better as
 `existingSecret` (e.g. from sops or an external secret operator) than in the values.
 
-The taiga-auth secret goes only to backend, async and the migrate job, not to the front. The migrate job uses a hook
+The taiga-auth secret goes only to backend, async, the cleanup CronJob and the migrate job, not to the front. The migrate job uses a hook
 copy (`<basename>-auth-migrate`), as it runs before Helm updates the regular secret. With `existingSecret` it uses that
 secret directly.
 
@@ -137,3 +140,17 @@ kubectl exec -n taiga deployment/backend-taiga -- python manage.py agenttokens_s
 ```
 
 Upgrade with `--atomic --wait`, see [operations.md](operations.md#upgrades-and-migrations).
+
+## Housekeeping
+
+The CronJob `backend-<basename>-auth-cleanup` (backend image, settings and secrets like the backend, no volume) runs
+`manage.py authcore_cleanup` hourly: it deletes OIDC login states older than a day (every unauthenticated
+`oidc/<idp>/start` creates one), MFA failure counters older than two days that lock nothing, and expired refresh tokens
+(Taiga's `flushexpiredtokens`). The audit log stays, unless `cleanup.auditDays` is set. Without the job these tables
+only grow; logins are not affected.
+
+Run it once by hand:
+
+```sh
+kubectl create job -n taiga --from=cronjob/backend-taiga-auth-cleanup auth-cleanup-manual
+```

@@ -1,0 +1,84 @@
+{{- if and .Values.taigaAuth.enabled .Values.taigaAuth.cleanup.enabled -}}
+{{/*
+taiga-auth housekeeping: expired OIDC login states, old MFA failure counters, expired refresh tokens
+(Taiga's flushexpiredtokens), optionally old audit events. Runs with the backend image and settings.
+*/}}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ template "backend.basename" . }}-auth-cleanup
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "labels" . | nindent 4 }}
+    app.kubernetes.io/component: auth-cleanup
+spec:
+  schedule: {{ .Values.taigaAuth.cleanup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            # not backend.matchLabels: the backend service must not select these pods
+            {{- include "matchLabels" . | nindent 12 }}
+            app.kubernetes.io/component: auth-cleanup
+          {{- with .Values.jobAnnotations }}
+          annotations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        spec:
+          restartPolicy: Never
+          serviceAccount: {{ .Values.serviceAccount }}
+
+          securityContext:
+            runAsUser: 999
+            runAsGroup: 999
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: auth-cleanup
+
+              image: "{{ .Values.backend.deployment.image.repository }}:{{ .Values.backend.deployment.image.tag | default .Chart.AppVersion }}"
+              imagePullPolicy: {{ .Values.backend.deployment.image.imagePullPolicy }}
+
+              command:
+                - python
+                - manage.py
+                - authcore_cleanup
+                - --audit-days
+                - {{ .Values.taigaAuth.cleanup.auditDays | default 0 | quote }}
+
+              {{- with .Values.taigaAuth.cleanup.resources }}
+              resources: {{- toYaml . | nindent 16 }}
+              {{- end }}
+
+              envFrom:
+                - secretRef:
+                    name: {{ template "secret" . }}
+                {{- include "taigaAuth.envFrom.back" . | nindent 16 }}
+
+              env:
+                {{ include "postgresql.env" . | nindent 16 }}
+                {{- include "taigaAuth.env.back" . | nindent 16 }}
+
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+
+              volumeMounts:
+                - name: config
+                  subPath: config.py
+                  mountPath: /taiga-back/settings/config.py
+
+          volumes:
+            - name: config
+              configMap:
+                name: {{ template "backend.basename" . }}
+{{- end -}}
