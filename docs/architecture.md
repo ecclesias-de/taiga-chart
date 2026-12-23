@@ -13,6 +13,7 @@ the release name if it ends in `taiga`, else `<release>-taiga`.
 | `front` | `front.deployment.image` | 80 | the Angular front end (nginx). Probes: `GET /conf.json`. |
 | `protected` | `protected.deployment.image` | 8003 | checks the signed media URLs (`TAIGA_SECRET_KEY`, max. age `ATTACHMENTS_MAX_AGE`) and lets the gateway serve the file through `/_protected/`. |
 | `gateway` | `gateway.deployment.image` | 80 | nginx in front of everything (see below). Probes: `GET /conf.json` (passed to the front, so the gateway is ready only if a front pod is). |
+| `auth-cleanup` CronJob | the backend image | – | only with taiga-auth: hourly `manage.py authcore_cleanup`, see [taiga-auth.md](taiga-auth.md#housekeeping). |
 | migrate job | the backend image | – | Helm hook: `manage.py migrate` (with taiga-auth: system checks before and after). See [operations.md](operations.md#upgrades-and-migrations). |
 
 The `async` replicas all run celery beat. With more than one replica, timed tasks may run more than once.
@@ -49,7 +50,7 @@ One PVC (`persistence`, `ReadWriteMany`, or `persistence.existingPvc`) with the 
 
 | mounted by | |
 |---|---|
-| backend, async, migrate job | `/taiga-back/static`, `/taiga-back/media` (read and write) |
+| backend, async, migrate job (not the cleanup CronJob) | `/taiga-back/static`, `/taiga-back/media` (read and write) |
 | gateway | `/taiga/static`, `/taiga/media` (serves the files) |
 
 The pods run on different nodes, so the storage class must support `ReadWriteMany` (e.g. CephFS, NFS). The volume
@@ -66,8 +67,8 @@ come from the main secret, see [configuration.md](configuration.md#taiga-setting
 
 | secret | from | used by |
 |---|---|---|
-| `<basename>` (or `secrets.existingSecret`) | `secrets` plus generated keys (below) | backend, async, migrate job, front: all keys as environment. events and protected: single keys. |
-| `<basename>-auth` (or `taigaAuth.existingSecret`) | `taigaAuth.secrets` | backend, async |
+| `<basename>` (or `secrets.existingSecret`) | `secrets` plus generated keys (below) | backend, async, migrate job, cleanup CronJob, front: all keys as environment. events and protected: single keys. |
+| `<basename>-auth` (or `taigaAuth.existingSecret`) | `taigaAuth.secrets` | backend, async, cleanup CronJob |
 | `<basename>-auth-migrate` | `taigaAuth.secrets` (hook copy) | migrate job |
 
 The chart adds these keys to the generated main secret:
@@ -87,6 +88,7 @@ job (`database.*`, or `database.userSecret` / `database.connectionConfigMap`).
 | component | user | |
 |---|---|---|
 | backend, async, protected | 999:999 | non-root, `seccompProfile: RuntimeDefault`, no privilege escalation, all capabilities dropped |
+| cleanup CronJob | 999:999 | like backend |
 | migrate job | 999:999 | no privilege escalation (no seccomp profile, capabilities not dropped) |
 | events | 99:99 | like backend |
 | gateway | 101:101 | like backend (`nginx-unprivileged`) |

@@ -54,5 +54,19 @@ if echo "$migrate" | grep -n "check --tag security\|manage.py migrate" | head -1
 else
     echo "FAIL migrate job: checks before migrating"; failures=$((failures + 1))
 fi
+cleanup=$(helm template t "$chart" $base $key --show-only templates/backend/taiga-auth-cleanup.yaml 2>&1)
+if echo "$cleanup" | grep -q "kind: CronJob" && echo "$cleanup" | grep -q "authcore_cleanup" \
+    && echo "$cleanup" | grep -q "name: t-taiga-auth$" \
+    && ! echo "$cleanup" | grep -q "app.kubernetes.io/component: backend$"; then
+    echo "ok   taiga-auth cleanup CronJob (taiga-auth secret, not selected by the backend service)"
+else
+    echo "FAIL taiga-auth cleanup CronJob"; echo "$cleanup" | tail -3; failures=$((failures + 1))
+fi
+if ! helm template t "$chart" $base $key --set taigaAuth.cleanup.enabled=false 2>&1 | grep -q "kind: CronJob" \
+    && ! helm template t "$chart" --set ingress.hostname=t.example.org 2>&1 | grep -q "kind: CronJob"; then
+    echo "ok   no cleanup CronJob without taiga-auth or with cleanup.enabled=false"
+else
+    echo "FAIL cleanup CronJob rendered although switched off"; failures=$((failures + 1))
+fi
 echo "$failures failed"
 [ "$failures" = 0 ]

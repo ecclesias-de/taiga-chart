@@ -212,6 +212,18 @@ taigaAuth:
     audience:             # required aud, e.g. https://taiga.example.org
   # further TAIGA_AUTH_* variables for backend, async and the migrate job
   extraEnv: []
+  # CronJob "manage.py authcore_cleanup" (backend image): expired OIDC login states, old MFA failure
+  # counters, expired refresh tokens. auditDays: delete audit events older than this (0 = keep them)
+  cleanup:
+    enabled: true
+    schedule: "17 * * * *"
+    auditDays: 0
+    resources:
+      requests:
+        memory: 300Mi
+        cpu: 50m
+      limits:
+        memory: 300Mi
   # run "manage.py check --tag security" in the migrate job (fails the upgrade on authcore.E001:
   # a new token path in Taiga that the plugins do not cover)
   checkOnMigrate: true
