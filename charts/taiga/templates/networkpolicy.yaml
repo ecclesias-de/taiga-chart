@@ -1,10 +1,11 @@
 {{- if .Values.networkPolicy.enabled }}
 {{/*
 Who may reach the Taiga API - the backend and the gateway in front of it: the pods of this release, the ingress
-controller and - for agent tokens - the central Taiga MCP (taigactl, by its label). The gateway counts too: it forwards
-to the backend with the caller in X-Forwarded-For, so a pod reaching the gateway would count as agent gateway if the pod
-network is the agent network of taiga-auth (taigaAuth.agents.networks). Requests through the ingress count with the
-client IP of X-Forwarded-For (taigaAuth.trustedProxies), not as pod network.
+controller and - for agent tokens - the central Taiga MCP (taigactl, by its label). The gateway counts too: it passes
+the X-Forwarded-For of its caller on unchanged, so a pod reaching the gateway counts as the gateway pod (pod network,
+usually the agent network of taiga-auth) or as any address it writes into X-Forwarded-For (breakglass, admin, token
+networks). Requests through the ingress count with the client IP the ingress controller sets in X-Forwarded-For
+(taigaAuth.trustedProxies), not as pod network. docs/taiga-auth.md
 */}}
 {{- range $component := list (dict "name" "backend" "port" 8000) (dict "name" "gateway" "port" 80) }}
 ---

@@ -1,93 +1,90 @@
 # taiga chart
 
-## events image
-We currently use a custom events image. As the original taiga events image uses a deprecated rabbitmq library. It dose not work with the newest rabbirtmq version.
-Source of our image: https://github.com/byteplow/taiga-events/tree/6.8.0-mw1
+Helm chart for [Taiga](https://taiga.io) (project management) on Kubernetes: the Taiga API, async worker, events,
+front end, protected media and an nginx gateway, with migrations as a Helm hook. Optional:
+[taiga-auth](https://github.com/ecclesias-de/taiga-auth) (SSO via OIDC, local logins with TOTP, access tokens, agents
+for AI) and a NetworkPolicy for the Taiga API.
 
-## taiga-auth
+PostgreSQL and RabbitMQ are **not** part of the chart. Run them separately, e.g. with the Bitnami charts as in
+[helmfile.yaml](helmfile.yaml).
 
-The chart can run the [taiga-auth](https://github.com/ecclesias-de/taiga-auth) plugins (login via OIDC IdPs, local
-logins with TOTP, access tokens and agents). They need the taiga-auth images:
-
-```yaml
-backend:
-  deployment:
-    image: {repository: ghcr.io/ecclesias-de/taiga-auth-back, tag: "1.6.0"}   # async and migrate use it too
-front:
-  deployment:
-    image: {repository: ghcr.io/ecclesias-de/taiga-auth-front, tag: "1.6.0"}
+```mermaid
+flowchart LR
+  user([Browser]) --> ingress[Ingress]
+  ingress -- "/" --> gateway[gateway<br/>nginx]
+  ingress -- "/events" --> events[events]
+  gateway -- "/" --> front[front]
+  gateway -- "/api/, /admin/" --> backend[backend<br/>Taiga API]
+  gateway -- "/media/" --> protected[protected]
+  gateway -. "/static/, /_protected/" .-> pvc[(PVC<br/>static, media)]
+  backend --> pvc
+  async[async<br/>celery] --> pvc
+  backend --> db[(PostgreSQL)]
+  async --> db
+  backend -- async vhost --> mq[(RabbitMQ)]
+  async --> mq
+  backend -- events vhost --> mq
+  events --> mq
 ```
 
-### Values
+## Quick start
 
-| value | environment (backend, async, migrate) | default | meaning |
-|---|---|---|---|
-| `taigaAuth.enabled` | `TAIGA_AUTH_ENABLED` (also front) | `false` | `false` with the taiga-auth images = Taiga's own login (rollback) |
-| `taigaAuth.plugins` | `TAIGA_AUTH_PLUGINS` (also front) | `mfa,oidcmulti,agenttokens` | any subset |
-| `taigaAuth.trustedProxies` | `TAIGA_AUTH_TRUSTED_PROXIES` | – **required** | pod CIDR of the gateway: only from there `X-Forwarded-For` counts |
-| `taigaAuth.breakglassNetworks` | `TAIGA_AUTH_BREAKGLASS_NETWORKS` | – | breakglass logins only from here |
-| `taigaAuth.adminNetworks` | `TAIGA_AUTH_ADMIN_NETWORKS` | breakglass networks | `/admin/` only from here |
-| `taigaAuth.accessMinutes` / `refreshHours` | `TAIGA_AUTH_ACCESS_MINUTES` / `_REFRESH_HOURS` | `15` / `12` | JWT lifetimes |
-| `taigaAuth.tokenMaxDays` | `TAIGA_AUTH_TOKEN_MAX_DAYS` | `90` | access tokens: maximum validity |
-| `taigaAuth.tokenNetworks` | `TAIGA_AUTH_TOKEN_NETWORKS` | – (everywhere) | tokens acting as the person only from here |
-| `taigaAuth.agents.enabled` | `TAIGA_AUTH_AGENTS` | `false` | agents (twins) per person; then `manage.py agenttokens_sync` |
-| `taigaAuth.agents.networks` | `TAIGA_AUTH_AGENT_NETWORKS` | – **required with agents** | agent requests only from here (the central Taiga MCP); see network policy |
-| `taigaAuth.agents.tokenMaxDays` | `TAIGA_AUTH_AGENT_TOKEN_MAX_DAYS` | `30` | tokens that may act as an agent |
-| `taigaAuth.agents.staticTokens` | `TAIGA_AUTH_AGENT_STATIC_TOKENS` | `true` | `false`: agents only with exchanged IdP tokens |
-| `taigaAuth.agents.maxTwins` | `TAIGA_AUTH_AGENT_MAX_TWINS` | `5` | agents per person |
-| `taigaAuth.agents.mail` | `TAIGA_AUTH_AGENT_MAIL` | `off` | `off`, `owner`, `custom` |
-| `taigaAuth.exchange.idps` / `audience` | `TAIGA_AUTH_EXCHANGE_IDPS` / `_AUDIENCE` | – | token exchange (RFC 8693) |
-| `taigaAuth.extraEnv` | any | `[]` | further `TAIGA_AUTH_*` variables |
-| `taigaAuth.checkOnMigrate` | – | `true` | `manage.py check --tag security` before and after the migration |
-| `taigaAuth.existingSecret` **or** `taigaAuth.secrets` | `TAIGA_AUTH_ENC_KEY`, IdP client secrets | – **required** | never both |
-| `networkPolicy.*` | – | off | who reaches the Taiga API (backend, gateway), see below |
-
-All variables: [docs/operations.md of taiga-auth](https://github.com/ecclesias-de/taiga-auth/blob/main/docs/operations.md).
-
-### Checks before anything happens
-
-Rendering fails with a clear message on: networks that are no IP address / CIDR (also placeholders like
-`<network ...>`), agents without `agents.networks`, `existingSecret` together with `secrets`, no
-`TAIGA_AUTH_ENC_KEY`, and - against a cluster, not with `helm template` / `--dry-run` - an `existingSecret` that
-doesn't exist or has no `TAIGA_AUTH_ENC_KEY`. Tests: `charts/taiga/tests/render.sh`.
-
-### Migration and rollout
-
-The migrations run in a Helm hook job (`post-install,pre-upgrade`), before the deployments are updated. It checks the
-configuration first (`check --tag security`, `checkOnMigrate`), so an incomplete configuration stops the upgrade before
-the database changes. Still the migration and the rollout belong together - a failed rollout after a migration leaves
-old pods on the new database. Upgrade atomically and wait for the pods:
+```yaml
+# values.yaml - the minimum
+ingress:
+  hostname: taiga.example.org
+database:
+  host: postgresql
+  db: taiga
+  user: taiga
+  password: …
+rabbitmq:
+  events: {hostname: rabbitmq, username: taiga, password: …}
+  async:  {hostname: rabbitmq, username: taiga, password: …}
+secrets:
+  TAIGA_SECRET_KEY: …            # long random string; also signs the media URLs
+  DEFAULT_FROM_EMAIL: taiga@example.org
+  EMAIL_HOST: smtp.example.org
+  EMAIL_PORT: 587
+  EMAIL_HOST_USER: …
+  EMAIL_HOST_PASSWORD: …
+persistence:
+  storageClassName: …            # ReadWriteMany
+```
 
 ```sh
-helm upgrade --install --atomic --wait --timeout 10m taiga charts/taiga -f values.yaml
+helm install taiga charts/taiga -n taiga -f values.yaml     # first install: without --wait, see docs/operations.md
+kubectl exec -it -n taiga deployment/backend-taiga -- python manage.py createsuperuser
+helm upgrade --atomic --wait --timeout 10m taiga charts/taiga -n taiga -f values.yaml   # upgrades
 ```
 
-helmfile: `atomic: true` and `wait: true` on the release (or `helmDefaults`).
+RabbitMQ needs the vhosts `events` and `async`. The release name `taiga` gives the resource names `backend-taiga`,
+`gateway-taiga` and so on. With any other name it is `<component>-<release>-taiga`.
 
-### Network policy (agents)
+## Documentation
 
-With agents, `taigaAuth.agents.networks` names where agent requests may come from. If that is the pod network, every
-pod of the cluster could use agent tokens - unless only the central Taiga MCP reaches the Taiga API:
+| | |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | components, routing, storage, secrets, security contexts |
+| [docs/configuration.md](docs/configuration.md) | all values, the Taiga settings from `secrets`, existing secrets |
+| [docs/operations.md](docs/operations.md) | install, upgrades and migrations, admin, debugging, tests, chart releases |
+| [docs/taiga-auth.md](docs/taiga-auth.md) | taiga-auth: images, values, checks, network policy, central Taiga MCP (taigactl) |
+| [docs/known-issues.md](docs/known-issues.md) | known problems of the chart |
 
-```yaml
-networkPolicy:
-  enabled: true
-  ingressController:              # who forwards the public traffic
-    namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
-    podSelector: {matchLabels: {app.kubernetes.io/name: ingress-nginx}}
-  allowMcp: true                  # pods with app.kubernetes.io/name: taigactl (chart of the Taiga MCP)
-taigaAuth:
-  agents:
-    enabled: true
-    networks: 10.244.0.0/16       # pod network
-```
+## Images
 
-Backend and gateway then take connections only from the pods of this release, the ingress controller and taigactl.
-The gateway counts too: it passes the caller on in `X-Forwarded-For`, a pod reaching it would count as agent gateway.
-Requests through the ingress count with the client IP of `X-Forwarded-For` (`trustedProxies`), not as pod network.
-taigactl calls Taiga in the cluster (the gateway service, e.g. `http://gateway-taiga/api/v1` for the release `taiga`), not
-through the public URL (that one counts with the public IP of the cluster).
+| component | default image |
+|---|---|
+| backend, async, migrate job | `taigaio/taiga-back` (taiga-auth: `ghcr.io/ecclesias-de/taiga-auth-back`) |
+| front | `taigaio/taiga-front` (taiga-auth: `ghcr.io/ecclesias-de/taiga-auth-front`) |
+| events | `taigaio/taiga-events` |
+| protected | `registry.rz1.metaways.net/devops/taiga-protected` |
+| gateway | `nginxinc/nginx-unprivileged` |
 
-## 
+Events: the upstream image of Taiga 6.8 used a deprecated RabbitMQ library and did not work with the newest RabbitMQ.
+Back then we ran our own image ([byteplow/taiga-events 6.8.0-mw1](https://github.com/byteplow/taiga-events/tree/6.8.0-mw1)).
+Since Taiga 6.9 the default is the upstream image again.
+
+##
 <img src="https://erzbistum-hamburg.de/_layout/EBHH_Logo_hoch.png" alt="erzbistum-hamburg logo" width="200"/></br>
 Mit freundlicher Unterstützung vom Erzbistum Hamburg

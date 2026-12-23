@@ -224,8 +224,9 @@ taigaAuth:
   #  TINE_RP_SECRET:
 
 # NetworkPolicy of the Taiga API, backend and gateway (templates/networkpolicy.yaml): only the pods of this release, the
-# ingress controller and the central Taiga MCP (taigactl) reach them. Needed when the pod network is the agent network of
-# taiga-auth (taigaAuth.agents.networks): else every pod of the cluster could use agent tokens.
+# ingress controller and the central Taiga MCP (taigactl) reach them. Needed with taiga-auth: else every pod of the
+# cluster could call the gateway with any X-Forwarded-For (breakglass, admin, token networks) and, if the pod network is
+# the agent network (taigaAuth.agents.networks), use agent tokens. See docs/taiga-auth.md
 networkPolicy:
   enabled: false
   ingressController:
